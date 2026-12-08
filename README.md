@@ -10,22 +10,25 @@ Instead of naive store-and-retrieve, MemoryMesh determines whether new informati
                     ┌──────────────┐
                     │  MemoryMesh  │  Unified API
                     └──────┬───────┘
-           ┌───────┬───────┼───────┬──────────┐
-           │       │       │       │          │
-      ┌────┴───┐ ┌─┴──┐ ┌─┴──┐ ┌──┴───┐ ┌───┴────┐
-      │Contra- │ │Temp│ │Prov│ │Retri-│ │Memory │
-      │diction │ │oral│ │ena│ │eval  │ │Graph  │
-      │Engine  │ │    │ │nce│ │      │ │       │
-      └────────┘ └────┘ └────┘ └──────┘ └───────┘
+       ┌───────┬───────┼───────┬───────┬──────────┐
+       │       │       │       │       │          │
+  ┌────┴───┐ ┌─┴──┐ ┌─┴──┐ ┌──┴───┐ ┌─┴──┐ ┌───┴────┐
+  │Contra- │ │Temp│ │Prov│ │Retri-│ │Sce-│ │Memory │
+  │diction │ │oral│ │ena│ │eval  │ │nari│ │Graph  │
+  │Engine  │ │    │ │nce│ │      │ │os  │ │       │
+  └────────┘ └────┘ └────┘ └──────┘ └────┘ └───────┘
 ```
 
 | Component | Purpose |
 |---|---|
 | **Memory Graph** | Directed graph of memories with typed edges (supersedes, contradicts, supports, depends-on, derived-from) |
-| **Contradiction Engine** | Detects conflicts and resolves them via temporal precedence, confidence comparison, or contextual coexistence |
-| **Temporal Reasoner** | Tracks validity windows, supports "time travel" queries, expires stale memories |
-| **Provenance Tracker** | Records source reliability, derivation chains, effective confidence |
+| **Contradiction Engine** | Detects conflicts and resolves them via context coexistence, confidence gap, or temporal precedence |
+| **Temporal Reasoner** | Tracks validity windows, supports time-travel queries, expires stale memories |
+| **Provenance Tracker** | Records source reliability, derivation chains, effective confidence with decay |
 | **Context-Aware Retriever** | Retrieves memories weighted by recency, context match, confidence, and corroboration |
+| **Scenario Loader** | Replay scripted conflict scenarios from JSON files |
+| **Serialization** | JSON export/import for persistence and interoperability |
+| **Web Visualizer** | Interactive force-directed graph visualization in the browser |
 
 ## Resolution Strategy
 
@@ -73,26 +76,142 @@ for entry in mesh.history("server_a", "python_version"):
 # 3.12 [active]
 ```
 
+## Confidence Decay
+
+Memories can decay over time — old information becomes less trustworthy automatically:
+
+```python
+# Enable decay: confidence drops exponentially over time
+mesh = MemoryMesh(default_decay_rate=0.001)
+
+node, _ = mesh.remember("Server uses Ubuntu 22.04", ...)
+# node.effective_confidence decreases as the memory ages
+```
+
+## Scenario Files
+
+Define conflict scenarios in JSON and replay them:
+
+```bash
+# Run a built-in scenario
+python examples/run_scenario.py scenarios/server_migration.json
+python examples/run_scenario.py scenarios/team_knowledge.json
+```
+
+Scenario format:
+```json
+{
+  "name": "My Scenario",
+  "sources": {"ops_team": 0.95, "rumor": 0.3},
+  "steps": [
+    {
+      "action": "remember",
+      "content": "Server A uses Python 3.10",
+      "subject": "server_a", "predicate": "python_version", "obj": "3.10",
+      "source": "ops_team", "confidence": 0.95, "valid_from": "-30d"
+    },
+    {
+      "action": "query",
+      "subject": "server_a", "predicate": "python_version"
+    }
+  ]
+}
+```
+
+## Web Visualization
+
+Interactive force-directed graph in the browser — nodes are color-coded by status, edges show relationships, click any node to inspect its provenance and metadata.
+
+```bash
+# Start with an empty mesh
+python web/server.py
+
+# Start preloaded with a scenario
+python web/server.py scenarios/server_migration.json
+```
+
+Then open `http://localhost:8765`. You can:
+- Add memories through the sidebar form
+- Load built-in scenarios from the Scenarios tab
+- Click nodes to see full detail (content, source, confidence, decay, context)
+- Retract memories from the detail panel
+- View the event log showing all conflict resolutions
+- Export the graph as JSON
+- Drag nodes, pan, and zoom
+
+## JSON Export/Import
+
+```python
+# Save state to disk
+mesh.save("memory_snapshot.json")
+
+# Load into a new mesh
+mesh2 = MemoryMesh()
+mesh2.load("memory_snapshot.json")
+
+# Or get the raw dict
+data = mesh.export_json()
+```
+
 ## Running
 
 ```bash
 # Run the demo
 python examples/demo.py
 
-# Run tests
+# Run tests (36 tests)
 python -m pytest tests/ -v
+
+# Run a scenario
+python examples/run_scenario.py scenarios/server_migration.json
+
+# Start the web visualizer
+python web/server.py
 ```
 
 ## Key Features
 
 - **Temporal validity** — memories have `valid_from`/`valid_until` windows; query "what was true at time T?"
 - **Source provenance** — per-source reliability scores weight effective confidence
+- **Confidence decay** — configurable exponential decay reduces trust in old memories automatically
 - **Contradiction detection** — automatic conflict resolution with full audit trail
 - **Context awareness** — the same subject can hold different values in different contexts
 - **Dependency tracking** — model that memory B depends on memory A
 - **Retraction** — explicitly mark memories as wrong
 - **Evolution chains** — trace how a belief changed over time
+- **Scenario replay** — define and replay conflict scenarios from JSON files
+- **JSON persistence** — export/import full graph state
+- **Interactive visualization** — force-directed graph with color-coded nodes and typed edges
+- **Event log** — full audit trail of every store, supersession, rejection, and coexistence
+
+## Project Structure
+
+```
+memorymesh/
+  __init__.py              # Public API exports
+  memory_node.py           # MemoryNode with decay, serialization
+  memory_graph.py          # Directed graph with typed edges
+  contradiction_engine.py  # Conflict detection and resolution
+  temporal.py              # Time-travel queries, expiration
+  provenance.py            # Source tracking, derivation chains
+  retrieval.py             # Context-aware ranked retrieval
+  mesh.py                  # Unified facade
+  serialization.py         # JSON export/import
+  scenarios.py             # Scenario loader and runner
+scenarios/
+  server_migration.json    # Infrastructure migration scenario
+  team_knowledge.json      # Team knowledge conflicts scenario
+web/
+  server.py                # HTTP server with REST API
+  index.html               # Interactive graph visualization
+tests/
+  test_memorymesh.py       # Core system tests (22)
+  test_new_features.py     # Decay, serialization, scenario tests (14)
+examples/
+  demo.py                  # Terminal demo with 6 conflict scenarios
+  run_scenario.py          # CLI scenario runner
+```
 
 ## Requirements
 
-Python 3.10+. No external dependencies.
+Python 3.10+. No external dependencies for the core library.
