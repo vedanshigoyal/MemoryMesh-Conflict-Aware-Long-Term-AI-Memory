@@ -1,8 +1,11 @@
 # MemoryMesh: Conflict-Aware Long-Term AI Memory
 
-A memory system for AI agents that handles the messy reality of information: outdated facts, contradictions, unreliable sources, and context-dependent truths.
+> A memory system for AI agents that handles the messy reality of information: outdated facts, contradictions, unreliable sources, and context-dependent truths.
 
-Instead of naive store-and-retrieve, MemoryMesh determines whether new information should **replace**, **modify**, **coexist with**, or **reject** existing memories.
+Instead of naive store-and-retrieve, MemoryMesh determines whether new information should **replace**, **coexist with**, or be **rejected** against existing memories — using a priority chain of context analysis, confidence scoring, and temporal reasoning.
+
+![MemoryMesh Visualization](docs/visualization.png)
+*Interactive force-directed graph showing an infrastructure migration scenario — green nodes are active beliefs, amber are superseded, red are retracted. Edges show supersession, contradiction, and support relationships.*
 
 ## Architecture
 
@@ -120,7 +123,7 @@ Scenario format:
 
 ## Web Visualization
 
-Interactive force-directed graph in the browser — nodes are color-coded by status, edges show relationships, click any node to inspect its provenance and metadata.
+Interactive force-directed graph built with **zero external dependencies** (pure Canvas API) — nodes are color-coded by status, edges show relationships, click any node to inspect its provenance and metadata.
 
 ```bash
 # Start with an empty mesh
@@ -215,3 +218,7 @@ examples/
 ## Requirements
 
 Python 3.10+. No external dependencies for the core library.
+
+## License
+
+MIT
