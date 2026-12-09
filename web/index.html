@@ -33,9 +33,9 @@ body { font-family: 'Inter', -apple-system, system-ui, sans-serif; background: v
 
 .tabs { display: flex; border-bottom: 1px solid var(--border); }
 .tab {
-  flex: 1; padding: 10px; text-align: center; font-size: 12px; font-weight: 600;
+  flex: 1; padding: 8px 4px; text-align: center; font-size: 10px; font-weight: 600;
   cursor: pointer; color: var(--text-dim); border-bottom: 2px solid transparent;
-  text-transform: uppercase; letter-spacing: 0.05em; transition: all 0.15s;
+  text-transform: uppercase; letter-spacing: 0.03em; transition: all 0.15s;
 }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 .tab:hover { color: var(--text); }
@@ -130,6 +130,29 @@ canvas { width: 100%; height: 100%; display: block; }
 .legend-item { display: flex; align-items: center; gap: 6px; }
 .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
 .legend-line { width: 20px; height: 2px; }
+
+.agent-card {
+  display: flex; align-items: center; gap: 10px; padding: 8px 10px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  margin-bottom: 6px; font-size: 12px;
+}
+.agent-card .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.agent-card .name { font-weight: 600; flex: 1; }
+.agent-card .rel { color: var(--text-dim); font-size: 11px; }
+
+.sim-entry { margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--border); line-height: 1.4; }
+.sim-entry:last-child { border-bottom: none; }
+.sim-agent { font-weight: 700; }
+.sim-agent.ops_lead { color: #22c55e; }
+.sim-agent.junior_dev { color: #f59e0b; }
+.sim-agent.qa_engineer { color: #06b6d4; }
+.sim-agent.product_manager { color: #a855f7; }
+
+.propagation-badge {
+  display: inline-block; padding: 1px 6px; border-radius: 8px; font-size: 9px;
+  font-weight: 700; background: rgba(6,182,212,0.15); color: var(--cyan);
+  margin-left: 4px;
+}
 </style>
 </head>
 <body>
@@ -138,6 +161,8 @@ canvas { width: 100%; height: 100%; display: block; }
   <h1><span>&#9670;</span> MemoryMesh</h1>
   <div class="tabs">
     <div class="tab active" data-tab="add">Add Memory</div>
+    <div class="tab" data-tab="simulate">Simulate</div>
+    <div class="tab" data-tab="analytics">Analytics</div>
     <div class="tab" data-tab="scenarios">Scenarios</div>
     <div class="tab" data-tab="log">Event Log</div>
   </div>
@@ -175,6 +200,48 @@ canvas { width: 100%; height: 100%; display: block; }
       <button class="btn-secondary btn-sm" id="btn-reset">Reset</button>
       <button class="btn-secondary btn-sm" id="btn-export">Export JSON</button>
     </div>
+  </div>
+
+  <div id="tab-simulate" class="tab-content">
+    <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px;">
+      Spin up AI agents that write conflicting memories concurrently. Watch the mesh resolve conflicts in real time.
+    </p>
+
+    <div class="agent-roster" id="agent-roster" style="margin-bottom: 12px;"></div>
+
+    <div class="form-row">
+      <div>
+        <label>Ticks</label>
+        <input id="sim-ticks" type="number" min="1" max="100" value="20">
+      </div>
+      <div>
+        <label>Seed (optional)</label>
+        <input id="sim-seed" type="number" placeholder="random">
+      </div>
+    </div>
+
+    <button class="btn-primary" id="btn-simulate" style="margin-bottom: 8px;">Run Simulation</button>
+    <button class="btn-secondary btn-sm" id="btn-sim-step" style="width: 100%; margin-bottom: 12px;">Step (1 tick)</button>
+
+    <div id="sim-log" style="max-height: 250px; overflow-y: auto; font-size: 11px; font-family: 'JetBrains Mono', monospace; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: none;">
+    </div>
+  </div>
+
+  <div id="tab-analytics" class="tab-content">
+    <p style="font-size: 12px; color: var(--text-dim); margin-bottom: 12px;">
+      Conflict resolution breakdown, source reliability, and belief stability over time.
+    </p>
+
+    <label>Resolution Breakdown</label>
+    <canvas id="chart-resolutions" width="320" height="160" style="width: 100%; margin-bottom: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;"></canvas>
+
+    <label>Source Reliability</label>
+    <canvas id="chart-sources" width="320" height="160" style="width: 100%; margin-bottom: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;"></canvas>
+
+    <label>Belief Stability Over Time</label>
+    <canvas id="chart-timeline" width="320" height="160" style="width: 100%; margin-bottom: 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;"></canvas>
+
+    <div id="analytics-summary" style="font-size: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px;"></div>
   </div>
 
   <div id="tab-scenarios" class="tab-content">
@@ -594,6 +661,7 @@ async function fetchGraph() {
     graph.setData(data.nodes, data.edges);
     updateStats(data.stats);
     updateEventLog(data.events);
+    if (data.analytics) updateAnalytics(data.analytics);
   } catch (e) {
     console.error('Failed to fetch graph:', e);
   }
@@ -611,15 +679,263 @@ function updateEventLog(events) {
   if (!events || events.length === 0) return;
   log.innerHTML = events.map(e => {
     const conflicts = e.conflicts || [];
+    const propagations = e.propagations || [];
+    let html = '';
+
+    if (e.type === 'retract') {
+      html += `<div class="event-entry"><span class="event-type reject_new">RETRACTED</span> ${e.node?.subject}.${e.node?.predicate} = ${e.node?.obj}`;
+      if (propagations.length > 0) {
+        html += `<span class="propagation-badge">CASCADE x${propagations.length}</span>`;
+        for (const p of propagations) {
+          html += `<br><span style="color:var(--cyan);font-size:10px">  &rarr; invalidated: ${p.reason}</span>`;
+        }
+      }
+      html += `</div>`;
+      return html;
+    }
+
     if (conflicts.length === 0) {
       return `<div class="event-entry"><span class="event-type no-conflict">STORED</span> ${e.node?.subject}.${e.node?.predicate} = ${e.node?.obj}</div>`;
     }
-    return conflicts.map(c =>
-      `<div class="event-entry"><span class="event-type ${c.resolution}">${c.resolution.toUpperCase()}</span> ${e.node?.subject}.${e.node?.predicate}: ${c.existing_value} &rarr; ${e.node?.obj}<br><span style="color:var(--text-dim);font-size:11px">${c.reason}</span></div>`
-    ).join('');
+    html = conflicts.map(c => {
+      let entry = `<div class="event-entry"><span class="event-type ${c.resolution}">${c.resolution.toUpperCase()}</span> ${e.node?.subject}.${e.node?.predicate}: ${c.existing_value} &rarr; ${e.node?.obj}`;
+      if (c.explanation_short) {
+        entry += `<br><span style="color:var(--text-dim);font-size:11px">${c.explanation_short}</span>`;
+      }
+      if (c.explanation) {
+        entry += `<br><span style="color:var(--text-dim);font-size:10px;font-style:italic">${c.explanation}</span>`;
+      }
+      entry += `</div>`;
+      return entry;
+    }).join('');
+
+    if (propagations.length > 0) {
+      html += `<div class="event-entry"><span class="propagation-badge">CASCADE x${propagations.length}</span>`;
+      for (const p of propagations) {
+        html += `<br><span style="color:var(--cyan);font-size:10px">&rarr; ${p.reason}</span>`;
+      }
+      html += `</div>`;
+    }
+    return html;
   }).reverse().join('');
   log.scrollTop = 0;
 }
+
+// ---- Analytics Charts ----
+function updateAnalytics(analytics) {
+  drawResolutionChart(analytics.resolution_counts);
+  drawSourceChart(analytics.source_reliability, analytics.source_memories, analytics.source_conflicts);
+  drawTimelineChart(analytics.status_timeline);
+  drawAnalyticsSummary(analytics);
+}
+
+function drawResolutionChart(counts) {
+  const canvas = document.getElementById('chart-resolutions');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const entries = Object.entries(counts);
+  if (entries.length === 0) {
+    ctx.fillStyle = '#64748b'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('No conflicts yet', W/2, H/2);
+    return;
+  }
+
+  const total = entries.reduce((s, [,v]) => s + v, 0);
+  const colors = { supersede: '#f59e0b', coexist: '#a855f7', reject_new: '#ef4444', merge: '#3b82f6' };
+  const labels = { supersede: 'Supersede', coexist: 'Coexist', reject_new: 'Reject', merge: 'Merge' };
+
+  const cx = W * 0.35, cy = H / 2, r = Math.min(cx, cy) - 20;
+  let startAngle = -Math.PI / 2;
+
+  for (const [key, count] of entries) {
+    const slice = (count / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, startAngle, startAngle + slice);
+    ctx.closePath();
+    ctx.fillStyle = colors[key] || '#64748b';
+    ctx.fill();
+    startAngle += slice;
+  }
+
+  // Inner circle for donut
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.55, 0, Math.PI * 2);
+  ctx.fillStyle = '#0a0e17'; ctx.fill();
+  ctx.fillStyle = '#e2e8f0'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(total, cx, cy + 2);
+  ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif';
+  ctx.fillText('total', cx, cy + 14);
+
+  // Legend
+  let ly = 24;
+  for (const [key, count] of entries) {
+    ctx.fillStyle = colors[key] || '#64748b';
+    ctx.fillRect(W * 0.68, ly - 6, 8, 8);
+    ctx.fillStyle = '#e2e8f0'; ctx.font = '11px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(`${labels[key] || key} (${count})`, W * 0.68 + 14, ly);
+    ly += 18;
+  }
+}
+
+function drawSourceChart(reliability, memories, conflicts) {
+  const canvas = document.getElementById('chart-sources');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const sources = Object.keys(reliability);
+  if (sources.length === 0) {
+    ctx.fillStyle = '#64748b'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('No source data', W/2, H/2);
+    return;
+  }
+
+  const barW = Math.min(40, (W - 40) / sources.length - 8);
+  const maxH = H - 50;
+  const startX = 30;
+
+  // Y axis
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = 10 + (maxH / 4) * i;
+    ctx.beginPath(); ctx.moveTo(startX, y); ctx.lineTo(W - 10, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText((1 - i * 0.25).toFixed(1), startX - 4, y + 3);
+  }
+
+  sources.forEach((src, i) => {
+    const x = startX + 10 + i * (barW + 8);
+    const rel = reliability[src] || 0;
+    const h = rel * maxH;
+
+    // Reliability bar
+    const hue = rel > 0.7 ? '#22c55e' : rel > 0.4 ? '#f59e0b' : '#ef4444';
+    ctx.fillStyle = hue;
+    ctx.globalAlpha = 0.8;
+    ctx.fillRect(x, 10 + maxH - h, barW, h);
+    ctx.globalAlpha = 1;
+
+    // Memory count indicator
+    const memCount = memories[src] || 0;
+    ctx.fillStyle = '#3b82f6'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(memCount, x + barW/2, 10 + maxH - h - 4);
+
+    // Source label
+    ctx.save();
+    ctx.translate(x + barW/2, H - 4);
+    ctx.rotate(-0.4);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '8px sans-serif'; ctx.textAlign = 'right';
+    const label = src.length > 10 ? src.slice(0, 9) + '..' : src;
+    ctx.fillText(label, 0, 0);
+    ctx.restore();
+  });
+}
+
+function drawTimelineChart(timeline) {
+  const canvas = document.getElementById('chart-timeline');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  if (!timeline || timeline.length < 2) {
+    ctx.fillStyle = '#64748b'; ctx.font = '12px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Need more events for timeline', W/2, H/2);
+    return;
+  }
+
+  const pad = { top: 15, right: 10, bottom: 30, left: 30 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const maxVal = Math.max(...timeline.map(t => t.active + t.superseded + t.retracted + t.contradicted), 1);
+
+  const colors = { active: '#22c55e', superseded: '#f59e0b', retracted: '#ef4444', contradicted: '#a855f7' };
+  const keys = ['active', 'superseded', 'retracted', 'contradicted'];
+
+  // Grid
+  ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const y = pad.top + (plotH / 4) * i;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(W - pad.right, y); ctx.stroke();
+    ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif'; ctx.textAlign = 'right';
+    ctx.fillText(Math.round(maxVal * (1 - i / 4)), pad.left - 4, y + 3);
+  }
+
+  // Lines
+  for (const key of keys) {
+    ctx.beginPath();
+    ctx.strokeStyle = colors[key]; ctx.lineWidth = 2; ctx.globalAlpha = 0.9;
+    timeline.forEach((t, i) => {
+      const x = pad.left + (i / (timeline.length - 1)) * plotW;
+      const y = pad.top + plotH - (t[key] / maxVal) * plotH;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+  // X axis labels
+  ctx.fillStyle = '#64748b'; ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('0', pad.left, H - pad.bottom + 14);
+  ctx.fillText(timeline.length - 1, W - pad.right, H - pad.bottom + 14);
+  ctx.fillText('Events', W / 2, H - 4);
+
+  // Legend
+  let lx = pad.left;
+  for (const key of keys) {
+    ctx.fillStyle = colors[key];
+    ctx.fillRect(lx, H - 12, 6, 6);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '8px sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(key, lx + 9, H - 6);
+    lx += ctx.measureText(key).width + 20;
+  }
+}
+
+function drawAnalyticsSummary(analytics) {
+  const el = document.getElementById('analytics-summary');
+  if (!el) return;
+  const rc = analytics.resolution_counts || {};
+  const total = Object.values(rc).reduce((s, v) => s + v, 0);
+  const prop = analytics.propagation_total || 0;
+
+  el.innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+      <div><span style="color:var(--text-dim)">Supersessions:</span> <strong>${rc.supersede || 0}</strong></div>
+      <div><span style="color:var(--text-dim)">Rejections:</span> <strong>${rc.reject_new || 0}</strong></div>
+      <div><span style="color:var(--text-dim)">Coexistences:</span> <strong>${rc.coexist || 0}</strong></div>
+      <div><span style="color:var(--text-dim)">Cascades:</span> <strong style="color:var(--cyan)">${prop}</strong></div>
+    </div>
+    ${total > 0 ? `<div style="margin-top:8px;color:var(--text-dim);font-size:11px">
+      Conflict rate: ${((total / Math.max(Object.values(analytics.source_memories || {}).reduce((s,v)=>s+v,0), 1)) * 100).toFixed(0)}% of memories triggered a conflict.
+      ${prop > 0 ? `Belief propagation invalidated ${prop} dependent memor${prop === 1 ? 'y' : 'ies'}.` : ''}
+    </div>` : ''}
+  `;
+}
+
+// ---- Agent Roster ----
+const AGENT_COLORS = { ops_lead: '#22c55e', junior_dev: '#f59e0b', qa_engineer: '#06b6d4', product_manager: '#a855f7' };
+const AGENT_INFO = {
+  ops_lead: { name: 'Ops Lead', reliability: 0.95, error: '5%' },
+  junior_dev: { name: 'Junior Dev', reliability: 0.55, error: '25%' },
+  qa_engineer: { name: 'QA Engineer', reliability: 0.80, error: '10%' },
+  product_manager: { name: 'Product Manager', reliability: 0.70, error: '15%' },
+};
+
+function renderAgentRoster() {
+  const el = document.getElementById('agent-roster');
+  el.innerHTML = Object.entries(AGENT_INFO).map(([key, a]) =>
+    `<div class="agent-card">
+      <div class="dot" style="background:${AGENT_COLORS[key]}"></div>
+      <span class="name">${a.name}</span>
+      <span class="rel">${(a.reliability * 100).toFixed(0)}% reliable</span>
+    </div>`
+  ).join('');
+}
+renderAgentRoster();
 
 document.getElementById('btn-remember').onclick = async () => {
   const ctx = document.getElementById('f-context').value;
@@ -678,6 +994,70 @@ document.querySelectorAll('.scenario-btn').forEach(btn => {
     fetchGraph();
   };
 });
+
+// ---- Simulation Controls ----
+document.getElementById('btn-simulate').onclick = async () => {
+  const ticks = parseInt(document.getElementById('sim-ticks').value) || 20;
+  const seedVal = document.getElementById('sim-seed').value;
+  const body = { ticks };
+  if (seedVal) body.seed = parseInt(seedVal);
+
+  const simLog = document.getElementById('sim-log');
+  simLog.style.display = 'block';
+  simLog.innerHTML = '<div style="color:var(--text-dim)">Running simulation...</div>';
+
+  const res = await fetch(`${API}/api/simulate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await res.json();
+
+  simLog.innerHTML = data.steps.map(s => {
+    const agentClass = s.agent.toLowerCase().replace(/ /g, '_');
+    let html = `<div class="sim-entry">
+      <span class="sim-agent ${agentClass}">${s.agent}</span>
+      <span style="color:var(--text-dim)"> tick ${s.tick}:</span>
+      ${s.subject}.${s.predicate} = ${s.obj} <span style="color:var(--text-dim)">(${s.confidence.toFixed(2)})</span>`;
+    if (s.conflicts.length > 0) {
+      for (const c of s.conflicts) {
+        const resColor = c.resolution === 'supersede' ? 'var(--amber)' : c.resolution === 'reject_new' ? 'var(--red)' : 'var(--purple)';
+        html += `<br><span style="color:${resColor};font-size:10px">&rarr; ${c.resolution}: was ${c.existing_value} (from ${c.existing_source})</span>`;
+      }
+    }
+    html += '</div>';
+    return html;
+  }).join('');
+
+  fetchGraph();
+};
+
+document.getElementById('btn-sim-step').onclick = async () => {
+  const simLog = document.getElementById('sim-log');
+  simLog.style.display = 'block';
+
+  const res = await fetch(`${API}/api/simulate/step`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  const s = await res.json();
+
+  const agentClass = s.agent.toLowerCase().replace(/ /g, '_');
+  let html = `<div class="sim-entry">
+    <span class="sim-agent ${agentClass}">${s.agent}</span>
+    ${s.subject}.${s.predicate} = ${s.obj} <span style="color:var(--text-dim)">(${s.confidence.toFixed(2)})</span>`;
+  if (s.conflicts.length > 0) {
+    for (const c of s.conflicts) {
+      const resColor = c.resolution === 'supersede' ? 'var(--amber)' : c.resolution === 'reject_new' ? 'var(--red)' : 'var(--purple)';
+      html += `<br><span style="color:${resColor};font-size:10px">&rarr; ${c.resolution}: was ${c.existing_value}</span>`;
+    }
+  }
+  html += '</div>';
+  simLog.innerHTML = html + simLog.innerHTML;
+
+  fetchGraph();
+};
 
 document.querySelectorAll('.tab').forEach(tab => {
   tab.onclick = () => {
