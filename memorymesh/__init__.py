@@ -7,6 +7,8 @@ from memorymesh.temporal import TemporalReasoner
 from memorymesh.provenance import ProvenanceTracker
 from memorymesh.retrieval import ContextAwareRetriever
 from memorymesh.mesh import MemoryMesh
+from memorymesh import serialization
+from memorymesh import scenarios
 
 __all__ = [
     "MemoryNode",
@@ -17,4 +19,6 @@ __all__ = [
     "ProvenanceTracker",
     "ContextAwareRetriever",
     "MemoryMesh",
+    "serialization",
+    "scenarios",
 ]

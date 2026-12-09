@@ -1,0 +1,117 @@
+{
+  "name": "Team Knowledge Conflicts",
+  "description": "An engineering team accumulates contradictory knowledge from meetings, docs, and chat.",
+  "sources": {
+    "tech_lead": 0.9,
+    "junior_dev": 0.5,
+    "official_docs": 0.98,
+    "slack_chat": 0.4,
+    "architecture_review": 0.95,
+    "sprint_retro": 0.7
+  },
+  "steps": [
+    {
+      "action": "remember",
+      "description": "Tech lead says API rate limit is 1000/min",
+      "content": "API rate limit is 1000 requests per minute",
+      "subject": "api_v2",
+      "predicate": "rate_limit",
+      "obj": "1000/min",
+      "source": "tech_lead",
+      "confidence": 0.9
+    },
+    {
+      "action": "remember",
+      "description": "Official docs confirm: rate limit is 1000/min",
+      "content": "Official documentation states 1000 req/min limit",
+      "subject": "api_v2",
+      "predicate": "rate_limit",
+      "obj": "1000/min",
+      "source": "official_docs",
+      "confidence": 0.98
+    },
+    {
+      "action": "remember",
+      "description": "Junior dev claims rate limit is 500/min from a blog post",
+      "content": "Blog says API limit is 500 requests per minute",
+      "subject": "api_v2",
+      "predicate": "rate_limit",
+      "obj": "500/min",
+      "source": "slack_chat",
+      "confidence": 0.3
+    },
+    {
+      "action": "remember",
+      "description": "Architecture review: app uses React for frontend",
+      "content": "Frontend built with React 18",
+      "subject": "myapp",
+      "predicate": "framework",
+      "obj": "react_18",
+      "source": "architecture_review",
+      "confidence": 0.95,
+      "context": {"layer": "frontend"}
+    },
+    {
+      "action": "remember",
+      "description": "Architecture review: app uses FastAPI for backend",
+      "content": "Backend built with FastAPI",
+      "subject": "myapp",
+      "predicate": "framework",
+      "obj": "fastapi",
+      "source": "architecture_review",
+      "confidence": 0.95,
+      "context": {"layer": "backend"}
+    },
+    {
+      "action": "remember",
+      "description": "Sprint retro: someone says backend is Django",
+      "content": "Backend is Django according to retro notes",
+      "subject": "myapp",
+      "predicate": "framework",
+      "obj": "django",
+      "source": "sprint_retro",
+      "confidence": 0.6,
+      "context": {"layer": "backend"}
+    },
+    {
+      "action": "remember",
+      "description": "Deployment target is Kubernetes",
+      "content": "Application deployed on Kubernetes 1.28",
+      "subject": "myapp",
+      "predicate": "deployment_platform",
+      "obj": "kubernetes_1.28",
+      "source": "tech_lead",
+      "confidence": 0.9
+    },
+    {
+      "action": "remember",
+      "description": "Junior dev thinks we use Docker Compose",
+      "content": "App runs on Docker Compose in dev",
+      "subject": "myapp",
+      "predicate": "deployment_platform",
+      "obj": "docker_compose",
+      "source": "junior_dev",
+      "confidence": 0.5,
+      "context": {"environment": "development"}
+    },
+    {
+      "action": "query",
+      "description": "What's the current API rate limit?",
+      "subject": "api_v2",
+      "predicate": "rate_limit"
+    },
+    {
+      "action": "query",
+      "description": "What frameworks does myapp use?",
+      "subject": "myapp",
+      "predicate": "framework"
+    },
+    {
+      "action": "query",
+      "description": "Full deployment platform history",
+      "subject": "myapp",
+      "predicate": "deployment_platform",
+      "include_historical": true
+    }
+  ]
+}

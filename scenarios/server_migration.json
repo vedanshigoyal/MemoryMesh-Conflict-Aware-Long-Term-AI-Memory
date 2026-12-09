@@ -1,0 +1,113 @@
+{
+  "name": "Infrastructure Migration",
+  "description": "A DevOps team migrates servers over several months, with conflicting reports from different sources.",
+  "sources": {
+    "ops_team": 0.95,
+    "monitoring": 0.85,
+    "developer_chat": 0.5,
+    "incident_report": 0.9,
+    "wiki_page": 0.6
+  },
+  "steps": [
+    {
+      "action": "remember",
+      "description": "Initial setup: Server A runs Python 3.10",
+      "content": "Server A uses Python 3.10",
+      "subject": "server_a",
+      "predicate": "python_version",
+      "obj": "3.10",
+      "source": "ops_team",
+      "confidence": 0.95,
+      "valid_from": "-30d"
+    },
+    {
+      "action": "remember",
+      "description": "Server A is in us-east-1",
+      "content": "Server A deployed in us-east-1",
+      "subject": "server_a",
+      "predicate": "region",
+      "obj": "us-east-1",
+      "source": "ops_team",
+      "confidence": 0.99,
+      "valid_from": "-30d"
+    },
+    {
+      "action": "remember",
+      "description": "Server A runs Ubuntu 22.04",
+      "content": "Server A runs Ubuntu 22.04 LTS",
+      "subject": "server_a",
+      "predicate": "os_version",
+      "obj": "ubuntu_22.04",
+      "source": "ops_team",
+      "confidence": 0.95,
+      "valid_from": "-30d"
+    },
+    {
+      "action": "remember",
+      "description": "Migration begins: Python upgraded to 3.12",
+      "content": "Server A migrated to Python 3.12",
+      "subject": "server_a",
+      "predicate": "python_version",
+      "obj": "3.12",
+      "source": "ops_team",
+      "confidence": 0.98,
+      "valid_from": "-2d"
+    },
+    {
+      "action": "remember",
+      "description": "Unreliable rumor: someone says Server A is still on 3.10",
+      "content": "Server A is running Python 3.10 according to old wiki",
+      "subject": "server_a",
+      "predicate": "python_version",
+      "obj": "3.10",
+      "source": "wiki_page",
+      "confidence": 0.4
+    },
+    {
+      "action": "remember",
+      "description": "Monitoring confirms: Server A moved to us-west-2",
+      "content": "Server A detected in us-west-2 by monitoring",
+      "subject": "server_a",
+      "predicate": "region",
+      "obj": "us-west-2",
+      "source": "monitoring",
+      "confidence": 0.85,
+      "valid_from": "-1d"
+    },
+    {
+      "action": "remember",
+      "description": "Database uses PostgreSQL 15 (production context)",
+      "content": "Database cluster runs PostgreSQL 15 in production",
+      "subject": "database",
+      "predicate": "engine",
+      "obj": "postgresql_15",
+      "source": "ops_team",
+      "confidence": 0.95,
+      "context": {"environment": "production"}
+    },
+    {
+      "action": "remember",
+      "description": "Database uses PostgreSQL 16 (staging context)",
+      "content": "Staging database upgraded to PostgreSQL 16",
+      "subject": "database",
+      "predicate": "engine",
+      "obj": "postgresql_16",
+      "source": "ops_team",
+      "confidence": 0.95,
+      "context": {"environment": "staging"}
+    },
+    {
+      "action": "query",
+      "description": "What do we currently believe about Server A's Python version?",
+      "subject": "server_a",
+      "predicate": "python_version",
+      "include_historical": true
+    },
+    {
+      "action": "query",
+      "description": "What database engines are in use?",
+      "subject": "database",
+      "predicate": "engine"
+    }
+  ]
+}
