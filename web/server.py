@@ -21,6 +21,7 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from memorymesh import MemoryMesh
 from memorymesh.scenarios import load_scenario_data, run_scenario, print_scenario_result
+from memorymesh.simulation import MultiAgentSimulation
 
 mesh = MemoryMesh()
 WEB_DIR = Path(__file__).parent
@@ -38,6 +39,13 @@ class MeshHandler(SimpleHTTPRequestHandler):
             self._json_response(mesh.stats)
         elif parsed.path == "/api/events":
             self._json_response(mesh.event_log)
+        elif parsed.path == "/api/impact":
+            params = parse_qs(parsed.query)
+            memory_id = params.get("id", [None])[0]
+            if memory_id:
+                self._json_response(mesh.impact_analysis(memory_id))
+            else:
+                self._json_response({"error": "id required"}, 400)
         elif parsed.path == "/api/history":
             params = parse_qs(parsed.query)
             subject = params.get("subject", [None])[0]
@@ -150,6 +158,48 @@ class MeshHandler(SimpleHTTPRequestHandler):
                 self._json_response({"success": True})
             else:
                 self._json_response({"error": "source and reliability required"}, 400)
+
+        elif parsed.path == "/api/simulate":
+            agents = body.get("agents")
+            ticks = body.get("ticks", 20)
+            seed = body.get("seed")
+            sim = MultiAgentSimulation(mesh, agents)
+            result = sim.run(ticks=ticks, seed=seed)
+            steps = []
+            for s in result.steps:
+                steps.append({
+                    "tick": s.tick,
+                    "agent": s.agent,
+                    "content": s.content,
+                    "subject": s.subject,
+                    "predicate": s.predicate,
+                    "obj": s.obj,
+                    "confidence": s.confidence,
+                    "conflicts": s.conflicts,
+                })
+            self._json_response({
+                "name": result.name,
+                "agents": result.agents,
+                "steps": steps,
+                "duration_ms": result.duration_ms,
+                "stats": result.final_stats,
+            })
+
+        elif parsed.path == "/api/simulate/step":
+            agents = body.get("agents")
+            tick = body.get("tick", 0)
+            sim = MultiAgentSimulation(mesh, agents)
+            s = sim.step(tick)
+            self._json_response({
+                "tick": s.tick,
+                "agent": s.agent,
+                "content": s.content,
+                "subject": s.subject,
+                "predicate": s.predicate,
+                "obj": s.obj,
+                "confidence": s.confidence,
+                "conflicts": s.conflicts,
+            })
         else:
             self._json_response({"error": "not found"}, 404)
 

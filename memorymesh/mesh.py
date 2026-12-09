@@ -12,6 +12,8 @@ from memorymesh.contradiction_engine import ContradictionEngine, Contradiction, 
 from memorymesh.temporal import TemporalReasoner
 from memorymesh.provenance import ProvenanceTracker
 from memorymesh.retrieval import ContextAwareRetriever, RetrievalResult
+from memorymesh.propagation import BeliefPropagator
+from memorymesh.explainer import ConflictExplainer
 from memorymesh import serialization
 
 
@@ -29,6 +31,8 @@ class MemoryMesh:
         self.temporal = TemporalReasoner(self.graph)
         self.provenance = ProvenanceTracker(self.graph)
         self.retriever = ContextAwareRetriever(self.graph, self.provenance)
+        self.propagator = BeliefPropagator(self.graph)
+        self.explainer = ConflictExplainer(self.provenance)
         self.default_decay_rate = default_decay_rate
         self._event_log: list[dict[str, Any]] = []
 
@@ -72,18 +76,35 @@ class MemoryMesh:
 
         self.provenance.record(node)
 
+        propagation_events = []
+        for c in conflicts:
+            if c.resolution == Resolution.SUPERSEDE:
+                propagation_events.extend(self.propagator.propagate(c.existing.id))
+
         event: dict[str, Any] = {
             "type": "remember",
             "node": node.to_dict(),
             "conflicts": [],
+            "propagations": [],
         }
         for c in conflicts:
             event["conflicts"].append({
                 "resolution": c.resolution.value,
                 "reason": c.reason,
+                "explanation": self.explainer.explain(c),
+                "explanation_short": self.explainer.explain_short(c),
                 "existing_id": c.existing.id,
                 "existing_value": c.existing.obj,
                 "incoming_value": c.incoming.obj,
+            })
+        for pe in propagation_events:
+            event["propagations"].append({
+                "source_id": pe.source_id,
+                "affected_id": pe.affected_id,
+                "old_status": pe.old_status,
+                "new_status": pe.new_status,
+                "reason": pe.reason,
+                "depth": pe.depth,
             })
         self._event_log.append(event)
 
@@ -137,7 +158,27 @@ class MemoryMesh:
         if not node:
             return False
         node.retract(reason)
+        propagation_events = self.propagator.propagate(memory_id)
+        self._event_log.append({
+            "type": "retract",
+            "node": node.to_dict(),
+            "conflicts": [],
+            "propagations": [
+                {
+                    "source_id": pe.source_id,
+                    "affected_id": pe.affected_id,
+                    "old_status": pe.old_status,
+                    "new_status": pe.new_status,
+                    "reason": pe.reason,
+                    "depth": pe.depth,
+                }
+                for pe in propagation_events
+            ],
+        })
         return True
+
+    def impact_analysis(self, memory_id: str) -> dict[str, Any]:
+        return self.propagator.impact_analysis(memory_id)
 
     @property
     def event_log(self) -> list[dict[str, Any]]:
@@ -197,4 +238,63 @@ class MemoryMesh:
             "edges": edges,
             "stats": self.stats,
             "events": self._event_log,
+            "analytics": self._compute_analytics(),
+        }
+
+    def _compute_analytics(self) -> dict[str, Any]:
+        resolution_counts: dict[str, int] = {}
+        source_conflicts: dict[str, int] = {}
+        source_memories: dict[str, int] = {}
+        propagation_total = 0
+
+        for event in self._event_log:
+            for c in event.get("conflicts", []):
+                res = c["resolution"]
+                resolution_counts[res] = resolution_counts.get(res, 0) + 1
+            propagation_total += len(event.get("propagations", []))
+
+        for node in self.graph.iter_all():
+            src = node.source
+            source_memories[src] = source_memories.get(src, 0) + 1
+
+        for event in self._event_log:
+            for c in event.get("conflicts", []):
+                node_data = event.get("node", {})
+                src = node_data.get("source", "unknown")
+                source_conflicts[src] = source_conflicts.get(src, 0) + 1
+
+        source_reliability = {}
+        for src in source_memories:
+            source_reliability[src] = round(
+                self.provenance.get_source_reliability(src), 2
+            )
+
+        status_timeline = []
+        running_status: dict[str, int] = {}
+        for i, event in enumerate(self._event_log):
+            node_data = event.get("node", {})
+            status = node_data.get("status", "active")
+            running_status[status] = running_status.get(status, 0) + 1
+            for c in event.get("conflicts", []):
+                if c["resolution"] == "supersede":
+                    running_status["active"] = max(0, running_status.get("active", 1) - 1)
+                    running_status["superseded"] = running_status.get("superseded", 0) + 1
+                elif c["resolution"] == "reject_new":
+                    running_status["retracted"] = running_status.get("retracted", 0) + 1
+                    running_status["active"] = max(0, running_status.get("active", 1) - 1)
+            status_timeline.append({
+                "step": i,
+                "active": running_status.get("active", 0),
+                "superseded": running_status.get("superseded", 0),
+                "retracted": running_status.get("retracted", 0),
+                "contradicted": running_status.get("contradicted", 0),
+            })
+
+        return {
+            "resolution_counts": resolution_counts,
+            "source_reliability": source_reliability,
+            "source_memories": source_memories,
+            "source_conflicts": source_conflicts,
+            "propagation_total": propagation_total,
+            "status_timeline": status_timeline,
         }

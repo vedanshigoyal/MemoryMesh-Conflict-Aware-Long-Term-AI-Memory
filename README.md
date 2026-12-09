@@ -29,6 +29,10 @@ Instead of naive store-and-retrieve, MemoryMesh determines whether new informati
 | **Temporal Reasoner** | Tracks validity windows, supports time-travel queries, expires stale memories |
 | **Provenance Tracker** | Records source reliability, derivation chains, effective confidence with decay |
 | **Context-Aware Retriever** | Retrieves memories weighted by recency, context match, confidence, and corroboration |
+| **Belief Propagation** | Cascading invalidation through dependency chains when a memory is retracted or superseded |
+| **Conflict Explainer** | Human-readable explanations for every conflict resolution decision |
+| **Multi-Agent Simulation** | Concurrent AI agents writing conflicting memories with configurable reliability and error rates |
+| **Analytics Dashboard** | Resolution breakdown (donut chart), source reliability (bar chart), belief stability timeline |
 | **Scenario Loader** | Replay scripted conflict scenarios from JSON files |
 | **Serialization** | JSON export/import for persistence and interoperability |
 | **Web Visualizer** | Interactive force-directed graph visualization in the browser |
@@ -180,6 +184,10 @@ python web/server.py
 - **Contradiction detection** — automatic conflict resolution with full audit trail
 - **Context awareness** — the same subject can hold different values in different contexts
 - **Dependency tracking** — model that memory B depends on memory A
+- **Belief propagation** — retract or supersede a memory and its dependents cascade-invalidate automatically
+- **Conflict explanations** — every resolution comes with a human-readable narrative explaining *why*
+- **Multi-agent simulation** — 4 simulated agents (Ops Lead, Junior Dev, QA, PM) with tunable reliability and error rates
+- **Analytics dashboard** — resolution donut chart, source reliability bars, belief stability timeline, conflict rate metrics
 - **Retraction** — explicitly mark memories as wrong
 - **Evolution chains** — trace how a belief changed over time
 - **Scenario replay** — define and replay conflict scenarios from JSON files
@@ -198,6 +206,9 @@ memorymesh/
   temporal.py              # Time-travel queries, expiration
   provenance.py            # Source tracking, derivation chains
   retrieval.py             # Context-aware ranked retrieval
+  propagation.py           # Cascade invalidation through dependency chains
+  explainer.py             # Human-readable conflict explanations
+  simulation.py            # Multi-agent simulation engine
   mesh.py                  # Unified facade
   serialization.py         # JSON export/import
   scenarios.py             # Scenario loader and runner
@@ -210,6 +221,7 @@ web/
 tests/
   test_memorymesh.py       # Core system tests (22)
   test_new_features.py     # Decay, serialization, scenario tests (14)
+  test_advanced_features.py # Propagation, explainer, simulation, analytics tests (19)
 examples/
   demo.py                  # Terminal demo with 6 conflict scenarios
   run_scenario.py          # CLI scenario runner
